@@ -2,37 +2,52 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-from starlette.responses import Response
 from starlette.routing import Match
 
-_current_route: ContextVar[tuple[str, str] | None] = ContextVar("_current_route", default=None)
+# The ASGI scope of the request being served.  The route is read from it when a
+# query runs, because routing happens after this middleware is entered.
+_current_scope: ContextVar[dict | None] = ContextVar("_current_scope", default=None)
 
 
 def get_current_route() -> tuple[str, str] | None:
-    return _current_route.get()
+    scope = _current_scope.get()
+    if scope is None:
+        return None
+    path = _path_template(scope)
+    return (scope["method"], path) if path else None
 
 
-class RequestContextMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+def _path_template(scope) -> str | None:
+    """The route's path as in OpenAPI.  Never the requested URL, which holds values."""
+    # FastAPI >= 0.137 keeps included routers nested: scope["route"].path lacks
+    # their prefixes and the full template is in the effective route context.
+    context = (scope.get("fastapi") or {}).get("effective_route_context")
+    path = getattr(context, "path", None)
+    if path:
+        return path
+    path = getattr(scope.get("route"), "path", None)
+    if path:
+        return path
+    app = scope.get("app")
+    for route in getattr(app, "routes", []):
+        match, _ = route.matches(scope)
+        if match == Match.FULL:
+            return getattr(route, "path", None)
+    return None
+
+
+class RequestContextMiddleware:
+    """Pure ASGI, so streaming bodies and background tasks run inside the call."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        token = _current_scope.set(scope)
         try:
-            method = request.method
-            path_template = self._resolve_path_template(request)
-            _current_route.set((method, path_template))
-        except Exception:
-            pass
-
-        try:
-            response: Response = await call_next(request)
+            await self.app(scope, receive, send)
         finally:
-            _current_route.set(None)
-        return response
-
-    @staticmethod
-    def _resolve_path_template(request: Request) -> str:
-        for route in request.app.routes:
-            match, _ = route.matches(request.scope)
-            if match == Match.FULL:
-                return getattr(route, "path", request.url.path)
-        return request.url.path
+            _current_scope.reset(token)
