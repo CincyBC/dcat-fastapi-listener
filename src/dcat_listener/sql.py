@@ -3,13 +3,18 @@ from __future__ import annotations
 import sqlglot
 import sqlglot.expressions as exp
 
+from .access import _quiet
+
 
 def extract_tables(sql: str | None) -> set[str]:
     if not sql:
         return set()
     try:
+        _quiet.local.on = True
         parsed = sqlglot.parse_one(sql, error_level=sqlglot.ErrorLevel.IGNORE)
+        _quiet.local.on = False
     except Exception:
+        _quiet.local.on = False
         return set()
     if parsed is None:
         return set()
@@ -36,8 +41,11 @@ def extract_columns(sql: str | None) -> dict[str, set[str]]:
     if not sql:
         return {}
     try:
+        _quiet.local.on = True
         parsed = sqlglot.parse_one(sql, error_level=sqlglot.ErrorLevel.IGNORE)
+        _quiet.local.on = False
     except Exception:
+        _quiet.local.on = False
         return {}
     if parsed is None or not isinstance(parsed, exp.Select):
         return {}
