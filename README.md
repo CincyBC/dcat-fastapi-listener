@@ -19,7 +19,7 @@ pip install git+https://github.com/cincybc/dcat-fastapi-listener.git
 Or pin to a tag:
 
 ```bash
-pip install git+https://github.com/cincybc/dcat-fastapi-listener.git@v0.2.0
+pip install git+https://github.com/cincybc/dcat-fastapi-listener.git@v0.3.0
 ```
 
 ## Usage
@@ -54,6 +54,18 @@ shipper.attach_engine(lazy_engine)  # idempotent; `engine` may also be None abov
 ```
 
 Call `attach_query_listener` after anything that assigns `app.router.lifespan_context`, or that assignment replaces the flush timer.
+
+## Catalog login
+
+For a catalog that needs a login, set all three; with any of them missing the post goes out without a token, as before.
+
+| Parameter | Environment variable | Value |
+|---|---|---|
+| `token_url` | `DCAT_TOKEN_URL` | `http://<keycloak>/realms/<realm>/protocol/openid-connect/token` |
+| `client_id` | `DCAT_CLIENT_ID` | the Keycloak client with service accounts on |
+| `client_secret` | `DCAT_CLIENT_SECRET` | its secret, from a Secret, never in code |
+
+The token is cached until shortly before it expires. A flush the catalog refuses (401 / 403) is logged once as a warning and kept in the buffer.
 
 ## What gets shipped
 

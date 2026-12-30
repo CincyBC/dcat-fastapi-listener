@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Iterable
 
+from .auth import ClientCredentials
 from .hook import QueryBuffer
 from .middleware import RequestContextMiddleware
 from .shipper import Shipper
@@ -22,16 +23,26 @@ def attach_query_listener(
     flush_interval: float = 300.0,
     max_entries: int = 2048,
     payload_version: int = 1,
+    token_url: str | None = None,
+    client_id: str | None = None,
+    client_secret: str | None = None,
 ) -> tuple[QueryBuffer, Shipper]:
     """Capture the SQL each endpoint of ``app`` runs on ``engine``.
 
     ``engine`` is one engine or several, sync or async, or ``None``; more can be
     added later with ``shipper.attach_engine``.  Call this after anything that
     assigns ``app.router.lifespan_context``.
+
+    For a catalog that needs a login, give ``token_url``, ``client_id`` and ``client_secret`` of a Keycloak
+    client, or set ``DCAT_TOKEN_URL``, ``DCAT_CLIENT_ID`` and ``DCAT_CLIENT_SECRET``.
     """
     buf = QueryBuffer(max_entries=max_entries)
     shipper = Shipper(
-        buf, catalog_url=catalog_url, api_slug=api_slug, payload_version=payload_version
+        buf,
+        catalog_url=catalog_url,
+        api_slug=api_slug,
+        payload_version=payload_version,
+        credentials=ClientCredentials.from_settings(token_url, client_id, client_secret),
     )
 
     app.add_middleware(RequestContextMiddleware)
