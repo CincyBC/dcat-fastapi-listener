@@ -1,6 +1,6 @@
 [project]
 name = "dcat-fastapi-listener"
-version = "0.2.0"
+version = "0.3.0"
 description = "Lightweight SQLAlchemy query listener for FastAPI that ships endpoint→table lineage to a DCAT catalog"
 requires-python = ">=3.11"
 dependencies = [
